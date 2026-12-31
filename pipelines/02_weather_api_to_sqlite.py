@@ -1,3 +1,5 @@
+import math
+import os
 import sqlite3
 from pathlib import Path
 from datetime import datetime, timezone
@@ -81,12 +83,48 @@ def write_report(db_path: Path, report_path: Path) -> None:
     out.to_csv(report_path, index=False)
 
 
+def check_cities(df: pd.DataFrame) -> None:
+    expected = {"New York", "Dallas", "Chicago", "Seattle"}
+    if len(df) != 4 or set(df["city"]) != expected:
+        raise ValueError("Expected one reading for each of the four cities")
+
+
+def check_measurements(df: pd.DataFrame) -> None:
+    for field in ("temperature_f", "windspeed_mph", "winddirection_deg", "weathercode"):
+        if not pd.api.types.is_numeric_dtype(df[field]) or not df[field].map(math.isfinite).all():
+            raise ValueError(f"Missing or invalid {field}")
+    if (df.windspeed_mph < 0).any() or not df.winddirection_deg.between(0, 360).all():
+        raise ValueError("Invalid wind reading")
+    if not df.weathercode.between(0, 99).all() or not (df.weathercode % 1 == 0).all():
+        raise ValueError("Invalid weather code")
+
+
 def main() -> None:
-    df = build_rows()
-    write_to_sqlite(df, DB_PATH)
-    write_report(DB_PATH, REPORT_PATH)
-    print(f"Appended rows to: {DB_PATH}")
-    print(f"Updated report: {REPORT_PATH}")
+    stage = "download"
+    try:
+        df = build_rows()
+        stage = "cities"
+        check_cities(df)
+        stage = "measurements"
+        check_measurements(df)
+        stage = "storage"
+        write_to_sqlite(df, DB_PATH)
+        write_report(DB_PATH, REPORT_PATH)
+        check_cities(pd.read_csv(REPORT_PATH))
+        stage = "passed"
+    finally:
+        if os.getenv("GITHUB_OUTPUT"):
+            with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
+                print(f"outcome={stage}", file=output)
+
+    print(f"Appended rows to {DB_PATH} and updated {REPORT_PATH}")
+    if os.getenv("GITHUB_STEP_SUMMARY"):
+        with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as summary:
+            print("## Weather from [Open-Meteo](https://open-meteo.com/)", file=summary)
+            print("| City | Temperature (F) | Wind (mph) | Collected (UTC) |", file=summary)
+            print("| --- | ---: | ---: | --- |", file=summary)
+            for row in df.itertuples():
+                print(f"| {row.city} | {row.temperature_f} | {row.windspeed_mph} | {row.captured_at_utc} |", file=summary)
 
 
 if __name__ == "__main__":

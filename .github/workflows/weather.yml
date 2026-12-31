@@ -1,0 +1,58 @@
+name: Four-city weather
+on:
+  schedule:
+    - cron: '23 */6 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: weather
+  cancel-in-progress: false
+
+jobs:
+  collect:
+    if: github.repository == 'Bmowville/data-engineering-lab' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      outcome: ${{ steps.fetch.outputs.outcome }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: '3.12'
+          cache: pip
+      - run: python -m pip install -r requirements.txt
+      - name: Fetch, check and store the four readings
+        id: fetch
+        run: python pipelines/02_weather_api_to_sqlite.py
+      - name: Save the readings and database
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: weather-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            reports/weather_summary.csv
+            data/weather.db
+          if-no-files-found: error
+          retention-days: 30
+
+  report:
+    needs: collect
+    if: always() && !cancelled() && needs.collect.outputs.outcome != '' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Report the checks to DataOps
+        env:
+          WEATHER_OUTCOME: ${{ needs.collect.outputs.outcome }}
+        run: python -I scripts/report_weather.py
