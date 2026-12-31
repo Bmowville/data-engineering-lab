@@ -34,3 +34,5 @@ jobs:
           test -f reports/data_quality_report.md
       - name: Validate generated data contract
         run: python scripts/validate_outputs.py
+      - name: Check weather validation without the network
+        run: python scripts/test_weather.py

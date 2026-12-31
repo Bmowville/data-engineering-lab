@@ -7,7 +7,7 @@ This repo keeps each pipeline contract small enough to run locally and specific 
 | Pipeline | Input | Storage | Report | Validation |
 | --- | --- | --- | --- | --- |
 | Titanic CSV | Public CSV downloaded to `data/titanic.csv` | SQLite table `titanic` in `data/titanic.db` | `reports/titanic_summary.csv`, `reports/data_quality_report.md` | Automated in CI |
-| Weather API | Open-Meteo current weather response | SQLite table `weather_current` in `data/weather.db` | `reports/weather_summary.csv` | Manual because it depends on a live API |
+| Weather API | Open-Meteo current weather response | SQLite table `weather_current` in `data/weather.db` | `reports/weather_summary.csv` | Offline checks and a live scheduled run |
 
 ## Titanic Contract
 
@@ -52,7 +52,7 @@ python scripts/validate_outputs.py
 
 ## Weather Contract
 
-The weather pipeline is intentionally kept out of CI because it depends on a live third-party API. It is still useful as an example of append-style ingestion.
+The scheduled job checks all four cities and their readings. A separate job uses a short-lived GitHub identity to report success or the failed stage. Pull requests run the offline tests only.
 
 Expected SQLite output:
 - Database path: `data/weather.db`
@@ -61,4 +61,4 @@ Expected SQLite output:
 Expected report output:
 - Path: `reports/weather_summary.csv`
 - One row per configured city
-- Observation counts increase as the pipeline is run over time
+- Local observation counts increase with each successful run. GitHub jobs start with a fresh database.

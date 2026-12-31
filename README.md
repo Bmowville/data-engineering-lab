@@ -47,7 +47,7 @@ After the first run, inspect:
 2. Run `python scripts/validate_outputs.py` to verify the SQLite table, SQL files, and summary report.
 3. Review `docs/pipeline-contracts.md` for the expected inputs, storage targets, and output checks.
 4. Review `sql/` for the analytics queries behind the reports.
-5. Run the weather pipeline to see an append-style API ingestion example.
+5. Check the latest weather run and its four measurements.
 6. Compare generated CSV reports with the preview screenshots below.
 
 ## Technical Scope
@@ -62,7 +62,7 @@ After the first run, inspect:
 | Pipeline | Source | Storage | Output | CI |
 | --- | --- | --- | --- | --- |
 | Titanic CSV | Public CSV download | `data/titanic.db` | `reports/titanic_summary.csv` | Yes |
-| Weather API | Open-Meteo current weather API | `data/weather.db` | `reports/weather_summary.csv` | Manual, live API |
+| Weather API | Open-Meteo current weather API | `data/weather.db` | `reports/weather_summary.csv` | Every six hours |
 
 ## Validation
 The Titanic pipeline has a local validation script and CI coverage:
@@ -90,7 +90,11 @@ python scripts/generate_data_quality_report.py
 ```
 
 ### 2) Weather API → SQLite → report
-Appends current weather snapshots for a few cities.
+[See the latest runs](https://github.com/Bmowville/data-engineering-lab/actions/workflows/weather.yml) | [DataOps dashboard](https://dataops-observability-api.vercel.app/dashboard)
+
+Every six hours GitHub Actions requests data from [Open-Meteo](https://open-meteo.com/) for Chicago, Dallas, New York and Seattle. The job checks that each city appears once and that the measurements are complete before saving them. Each run has its own SQLite database, CSV and summary. The files are retained for 30 days. Local runs append to the local database.
+
+The checked-in CSV is a historical snapshot from January 1, 2026. Open a scheduled run to see current readings. DataOps records the status, processed count and checks for each reported attempt.
 
 Creates:
 - `data/weather.db`
@@ -108,5 +112,3 @@ python pipelines/02_weather_api_to_sqlite.py
 
 ### Weather summary preview
 ![weather](https://github.com/user-attachments/assets/82c37c8e-ddc8-4886-98b0-ca70ff5f4b77)
-
-
